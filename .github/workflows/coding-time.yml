@@ -1,0 +1,51 @@
+name: Update coding time
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: coding-time
+  cancel-in-progress: false
+
+env:
+  GIST_ID: 4de193b16831c0a34a11916b2fd7573f
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone the gist
+        env:
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: git clone --quiet "https://x-access-token:${GIST_TOKEN}@gist.github.com/${GIST_ID}.git" out
+
+      - name: Generate cards
+        run: python3 scripts/generate.py
+        env:
+          WAKATIME_TOKEN: ${{ secrets.WAKATIME_TOKEN }}
+          OUT_DIR: out
+
+      - name: Push to the gist
+        working-directory: out
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit --quiet -m "update"
+          git push --quiet
+
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/coding-time.yml/enable"
